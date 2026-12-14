@@ -10,6 +10,7 @@
 <style>
 model-viewer{display:block;width:100%;height:max(520px,calc(100vh - 300px));background:var(--sheet);border:1px dashed var(--blue);--progress-bar-color:var(--blue)}
 .arbtn{position:absolute;left:50%;bottom:20px;transform:translateX(-50%)}
+.qr{display:flex;gap:16px;align-items:center}.qr img{background:#fff;padding:6px;flex:none}
 .facts{display:flex;flex-wrap:wrap;gap:6px 22px}
 </style>
 </head>
@@ -25,7 +26,8 @@ model-viewer{display:block;width:100%;height:max(520px,calc(100vh - 300px));back
     <button slot="ar-button" class="btn arbtn">AR로 보기</button>
   </model-viewer>
   <div class="facts mono"><span>32.34 × 32.34 m · 높이 140 m · 14층</span><span>십자 막대 482,221 · 유리 발판 15,910칸</span><span>흰 철 막대 3 cm · 587 t</span></div>
-  <p class="note">컴퓨터에서는 돌려 보기만 됩니다. AR은 <b>안드로이드 크롬</b>이나 <b>아이폰 사파리</b>에서 이 주소를 여세요: <span class="mono">greenhopper-design.github.io/circe-water-lattice/ar.html</span></p>
+  <div class="qr"><img src="media/ar_qr.png" width="132" height="132" alt="AR 페이지 주소 QR 코드">
+    <p class="note">컴퓨터에서는 돌려 보기만 됩니다. 휴대폰 카메라로 QR을 찍어 <b>안드로이드 크롬</b>이나 <b>아이폰 사파리</b>에서 열면 AR로 볼 수 있습니다.<br><span class="mono">greenhopper-design.github.io/circe-water-lattice/ar.html</span></p></div>
 </div>
 </body>
 </html>
