@@ -19,15 +19,17 @@
 </script>
 <div id="ar"></div>
 <a id="back" href="ar.html">← 내 건물 AR</a>
-<div id="hint">타워 불러오는 중… (10 MB)</div>
+<div id="hint">타워 불러오는 중… (1 MB)</div>
 <button id="start" hidden>카메라 켜기</button>
 <script type="module">
 // QR 그림 자체가 AR 표적(media/ar_qr.mind, QR 폭 = 1). QR 위에 키르케 타워를 세움
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 
 const hint = document.getElementById('hint'), startBtn = document.getElementById('start');
-const model = (await new GLTFLoader().loadAsync('media/circe_tower.glb')).scene;
+const draco = new DRACOLoader().setDecoderPath('https://unpkg.com/three@0.160.0/examples/jsm/libs/draco/gltf/');   // 최종 모델은 Draco 압축
+const model = (await new GLTFLoader().setDRACOLoader(draco).loadAsync('media/circe_tower.glb')).scene;
 const size = new THREE.Box3().setFromObject(model).getSize(new THREE.Vector3());
 model.scale.setScalar(0.9 / Math.max(size.x, size.z));                 // 바닥 = QR 폭의 90 %
 const holder = new THREE.Group(); holder.rotation.x = Math.PI / 2; holder.add(model);   // 모델 Y-up → QR 면에서 위로(Z)
