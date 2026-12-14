@@ -6,6 +6,7 @@
 - `plan.html` 물격자 평면 12장 — 브라우저에서 실시간 계산, 바람 재생
 - `cube.html` 평면을 세운 정육면체 12개 — 미리 계산한 영상, 평면과 나란히 보기
 - `lattice.html` 물격자 한 칸 — 장면·바람·빈 공간 방향·물결 조절판
+- `qr.html` QR 위에 세우기 — QR 그림 자체가 MindAR 표적(`media/ar_qr.mind`, D:\클로드\ar-card\tools\compile-mind.mjs, 한글 경로 안 읽혀 영문 경로로 복사해 컴파일), `?preview` 로 컴퓨터 확인
 - `ar.html` 내 건물 AR — 최종 타워 `media/circe_tower.glb` (1:200, D:\라이노\Circe_GridWind\make_tower_glb.py 로 만듦), model-viewer
 - `engine.js` 공통 계산 (Ken Perlin 개선판 노이즈, 5겹 십자, 빈 공간 흐름)
 

@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>키르케 물격자 · QR 위에 세우기</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #15171c; color: #e3e6ec; font: 15px "IBM Plex Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; }
+  #ar { position: absolute; inset: 0; z-index: 0; } /* MindAR 카메라 영상이 z-index -2 라서 따로 쌓임 맥락 */
+  #hint { position: absolute; left: 0; right: 0; bottom: 28px; text-align: center; pointer-events: none; text-shadow: 0 1px 3px #000; padding: 0 16px; }
+  #start { position: absolute; inset: 0; margin: auto; width: 220px; height: 64px; font: inherit; font-size: 18px; border: 0; border-radius: 32px; background: #fff; color: #111; }
+  #back { position: absolute; top: 14px; left: 14px; color: #e3e6ec; font-size: 13px; text-shadow: 0 1px 3px #000; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/",
+  "mindar-image-three": "https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-three.prod.js"
+} }
+</script>
+<div id="ar"></div>
+<a id="back" href="ar.html">← 내 건물 AR</a>
+<div id="hint">타워 불러오는 중… (10 MB)</div>
+<button id="start" hidden>카메라 켜기</button>
+<script type="module">
+// QR 그림 자체가 AR 표적(media/ar_qr.mind, QR 폭 = 1). QR 위에 키르케 타워를 세움
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+const hint = document.getElementById('hint'), startBtn = document.getElementById('start');
+const model = (await new GLTFLoader().loadAsync('media/circe_tower.glb')).scene;
+const size = new THREE.Box3().setFromObject(model).getSize(new THREE.Vector3());
+model.scale.setScalar(0.9 / Math.max(size.x, size.z));                 // 바닥 = QR 폭의 90 %
+const holder = new THREE.Group(); holder.rotation.x = Math.PI / 2; holder.add(model);   // 모델 Y-up → QR 면에서 위로(Z)
+const lights = [new THREE.HemisphereLight(0xffffff, 0x8899aa, 2.4), new THREE.DirectionalLight(0xffffff, 1.6)];
+lights[1].position.set(-1, -1, 3);
+
+if (new URLSearchParams(location.search).has('preview')) {          // 컴퓨터 확인용: QR 그림 위에 세운 모습
+  const { OrbitControls } = await import('three/addons/controls/OrbitControls.js');
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setSize(innerWidth, innerHeight); renderer.setPixelRatio(devicePixelRatio);
+  document.getElementById('ar').append(renderer.domElement);
+  const scene = new THREE.Scene(); scene.background = new THREE.Color(0x2a2a2a);
+  const tex = new THREE.TextureLoader().load('media/ar_qr.png'); tex.colorSpace = THREE.SRGBColorSpace;
+  scene.add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: tex })), holder, ...lights);
+  const cam = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.01, 100);
+  cam.position.set(4, -6, 3.5); cam.up.set(0, 0, 1);
+  const ctl = new OrbitControls(cam, renderer.domElement); ctl.target.set(0, 0, 1.5);
+  hint.textContent = '미리보기 (드래그로 회전)';
+  renderer.setAnimationLoop(() => { ctl.update(); renderer.render(scene, cam); });
+} else {
+  const { MindARThree } = await import('mindar-image-three');
+  const mindar = new MindARThree({ container: document.getElementById('ar'), imageTargetSrc: 'media/ar_qr.mind',
+    filterMinCF: 0.001, filterBeta: 10, uiScanning: 'no', uiLoading: 'no' });
+  const { renderer, scene, camera } = mindar;
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+  scene.add(...lights);
+  const anchor = mindar.addAnchor(0);
+  anchor.group.add(holder);
+  anchor.onTargetFound = () => (hint.textContent = '');
+  anchor.onTargetLost = () => (hint.textContent = 'QR을 다시 비춰 주세요');
+  const start = async () => {                                         // QR → 이 페이지 → 바로 카메라. 막히면 버튼
+    startBtn.hidden = true; hint.textContent = '카메라 켜는 중…';
+    try { await mindar.start(); } catch (e) {
+      hint.textContent = '카메라 권한을 허용한 뒤 다시 눌러 주세요'; startBtn.hidden = false; return;
+    }
+    hint.textContent = '방금 찍은 QR(종이·화면)을 비추면 그 위에 탑이 섭니다';
+    renderer.setAnimationLoop(() => renderer.render(scene, camera));
+  };
+  startBtn.onclick = start;
+  start();
+}
+</script>
+</html>
