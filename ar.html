@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>키르케 물격자 · 내 건물 AR</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js"></script>
+<style>
+model-viewer{display:block;width:100%;height:max(520px,calc(100vh - 300px));background:var(--sheet);border:1px dashed var(--blue);--progress-bar-color:var(--blue)}
+.arbtn{position:absolute;left:50%;bottom:20px;transform:translateX(-50%)}
+.facts{display:flex;flex-wrap:wrap;gap:6px 22px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav><span class="brand">Circe · water lattice</span><a href="index.html">처음</a><a href="aeolus.html">바람 뷰어</a><a href="lattice.html">물격자 한 칸</a><a href="plan.html">평면 12장</a><a href="cube.html">정육면체 12개</a><a href="ar.html" aria-current="page">내 건물 AR</a></nav>
+  <header>
+    <div class="tag">Circe · tower AR</div>
+    <h1>물격자로 세운 탑, 내 책상 위에</h1>
+    <p class="sub">77 cm 십자를 쌓은 키르케 최종 구조입니다. 휴대폰으로 열고 아래 <b>AR로 보기</b>를 누르면 바닥이나 책상 위에 1:200(높이 70 cm)으로 세워집니다. 두 손가락으로 크기를 바꿀 수 있습니다.</p>
+  </header>
+  <model-viewer src="media/circe_tower.glb" alt="키르케 최종 타워 3D 모델 — 흰 철 십자 격자와 유리 발판" ar ar-modes="webxr scene-viewer quick-look" camera-controls auto-rotate touch-action="pan-y" camera-orbit="35deg 75deg auto" shadow-intensity="1" exposure="1.1">
+    <button slot="ar-button" class="btn arbtn">AR로 보기</button>
+  </model-viewer>
+  <div class="facts mono"><span>32.34 × 32.34 m · 높이 140 m · 14층</span><span>십자 막대 482,221 · 유리 발판 15,910칸</span><span>흰 철 막대 3 cm · 587 t</span></div>
+  <p class="note">컴퓨터에서는 돌려 보기만 됩니다. AR은 <b>안드로이드 크롬</b>이나 <b>아이폰 사파리</b>에서 이 주소를 여세요: <span class="mono">greenhopper-design.github.io/circe-water-lattice/ar.html</span></p>
+</div>
+</body>
+</html>
