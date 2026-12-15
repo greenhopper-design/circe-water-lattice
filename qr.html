@@ -62,14 +62,15 @@ if (new URLSearchParams(location.search).has('preview')) {          // 컴퓨터
 } else {
   const { MindARThree } = await import('mindar-image-three');
   const mindar = new MindARThree({ container: document.getElementById('ar'), imageTargetSrc: 'media/ar_qr.mind',
-    filterMinCF: 0.001, filterBeta: 10, uiScanning: 'no', uiLoading: 'no' });
+    filterMinCF: 0.0005, filterBeta: 5, missTolerance: 40, warmupTolerance: 3,   // 잠깐 놓쳐도(방향 바꿀 때) 40프레임 동안 그 자리 유지
+    uiScanning: 'no', uiLoading: 'no' });
   const { renderer, scene, camera } = mindar;
   renderer.setPixelRatio(1);                                         // 휴대폰에서 끊기지 않게
   scene.add(...lights);
   const anchor = mindar.addAnchor(0);
   anchor.group.add(holder);
   // 탑은 늘 진짜 위쪽으로: 휴대폰 기울기(deviceorientation)로 위쪽을 알아내, 누운 QR(책상)이면 QR 위에, 세운 QR(노트북 화면·벽 판넬)이면 QR 아래 변에 세움
-  const upCam = new THREE.Vector3(); let haveUp = false, wall = false, manual = false;
+  const upCam = new THREE.Vector3(); let haveUp = false, wall = false, manual = false, decided = false, lostAt = 0;
   const place = w => { wall = w; holder.rotation.x = w ? 0 : Math.PI / 2; holder.position.set(0, w ? -0.5 : 0, w ? 0.47 : 0);
     wallBtn.textContent = w ? '누운 QR (책상)' : '세운 QR (화면·벽)'; };
   const wallBtn = document.getElementById('wall');
@@ -84,12 +85,12 @@ if (new URLSearchParams(location.search).has('preview')) {          // 컴퓨터
   addEventListener('pointerdown', askSensor, { once: true });
   const q = new THREE.Quaternion(), u = new THREE.Vector3();
   const orient = () => {
-    if (manual || !haveUp || !anchor.group.visible) return;
+    if (manual || !haveUp || !anchor.group.visible || decided) return;         // QR을 찾은 처음 한 번만 정함 → 돌려 봐도 안 바뀜
     anchor.group.getWorldQuaternion(q); u.copy(upCam).applyQuaternion(camera.quaternion).applyQuaternion(q.invert());   // 위쪽을 QR 좌표로
-    if (!wall && u.z < 0.45) place(true); else if (wall && u.z > 0.75) place(false);  // 머뭇거리지 않게 두 문턱
+    place(u.z < 0.6); decided = true;
   };
-  anchor.onTargetFound = () => (hint.textContent = '');
-  anchor.onTargetLost = () => (hint.textContent = 'QR을 다시 비춰 주세요');
+  anchor.onTargetFound = () => { hint.textContent = ''; if (performance.now() - lostAt > 3000) decided = false; };   // 오래 놓쳤다 다시 찾으면 다시 정함
+  anchor.onTargetLost = () => { hint.textContent = 'QR을 다시 비춰 주세요'; lostAt = performance.now(); };
   const start = async () => {                                         // QR → 이 페이지 → 바로 카메라. 막히면 버튼
     startBtn.hidden = true; hint.textContent = '카메라 켜는 중…';
     try { await mindar.start(); } catch (e) {
