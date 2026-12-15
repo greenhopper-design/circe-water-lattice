@@ -52,7 +52,7 @@ if (new URLSearchParams(location.search).has('preview')) {          // 컴퓨터
   const ctl = new OrbitControls(cam, renderer.domElement); ctl.target.set(0, 0, 1.5);
   hint.textContent = '미리보기 (드래그로 회전)';
   const cloudBtn = play.button(() => {                                // 구름까지 보이게 카메라를 뒤로
-    if (cloudBtn.dataset.on) { cam.position.set(2.5, -13, 4.5); ctl.target.set(1.6, 0.2, 2.6); }
+    if (cloudBtn.dataset.on) { cam.position.set(3, -8, 4.5); ctl.target.set(0, 0, 2.4); }
     else { cam.position.set(4, -6, 3.5); ctl.target.set(0, 0, 1.5); }
   });
   if (new URLSearchParams(location.search).has('cloud')) cloudBtn.click();
@@ -91,18 +91,23 @@ async function makeCloud(model) {
   const a0 = new Uint8Array(n * 4), a1 = new Uint8Array(n * 4);
   for (let i = 0; i < n; i++) for (let c = 0; c < 4; c++) { a0[i*4+c] = rec[i*8+c]; a1[i*4+c] = rec[i*8+4+c]; }
   g.setAttribute('aX', new THREE.InstancedBufferAttribute(a0, 4)); g.setAttribute('aT', new THREE.InstancedBufferAttribute(a1, 4));
-  const U = { uT: { value: 0 }, uShow: { value: 0 }, uInv: { value: new THREE.Matrix4() } };
+  const old = new THREE.Vector3();                                    // 원래 구름(바람 쪽 하늘) 가운데
+  for (let i = 0; i < n; i++) old.x += rec[i*8+4], old.y += rec[i*8+5], old.z += rec[i*8+6];
+  old.divideScalar(n).addScalar(0.5).multiplyScalar(0.9625).add(new THREE.Vector3(45, -12, 92));
+  // 구름 = 탑이 서 있던 QR 바로 위(가운데 높이 95 m), 0.6배로 줄여 떠다니지 않고 그 자리에서 흐물거림
+  const U = { uT: { value: 0 }, uShow: { value: 0 }, uInv: { value: new THREE.Matrix4() },
+              uOld: { value: old }, uNew: { value: new THREE.Vector3(16.17, 16.17, 95) }, uK: { value: 0.6 } };
   const mat = new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false, vertexShader: `
-    uniform float uT; attribute vec4 aX, aT; varying float vE;
+    uniform float uT, uK; uniform vec3 uOld, uNew; attribute vec4 aX, aT; varying float vE;
     float hs(float k) { return fract(sin(k) * 43758.5453); }
     void main() {
       float id = float(gl_InstanceID);
-      vec3 X = (aX.xyz + 0.5) * 0.77, tgt = (aT.xyz + 0.5) * 0.9625 + vec3(45.0, -12.0, 92.0);
+      vec3 X = (aX.xyz + 0.5) * 0.77, tgt = uNew + ((aT.xyz + 0.5) * 0.9625 + vec3(45.0, -12.0, 92.0) - uOld) * uK;   // QR 위에서 보기 쉽게 탑 자리로 당겨 줄임
       float s = clamp((uT - aX.w / 24.0) / (aT.w / 24.0), 0.0, 1.0), e = s * s * (3.0 - 2.0 * s);
       vec3 b1 = vec3((hs(id+1.)-.5) * 6., (hs(id+2.)-.5) * 12., 4. + 10. * hs(id+3.)), b2 = (vec3(hs(id+4.), hs(id+5.), hs(id+6.)) - .5) * 8.;
-      vec3 p = X + (tgt + vec3(1.5, 0.3, 0.0) * uT - X) * e + b1 * sin(s * 3.14159) + b2 * sin(s * 6.28318);
+      vec3 p = X + (tgt - X) * e + b1 * sin(s * 3.14159) + b2 * sin(s * 6.28318);
       vec3 q = tgt + 30.0 * vec3(sin(tgt.y*.05 + uT*.30), sin(tgt.z*.05 + uT*.27 + 1.), sin(tgt.x*.05 + uT*.33 + 2.));   // 도메인 워프
-      p += e * (12.0 * vec3(sin(q.y*.035 + uT*.5), sin(q.z*.035 + uT*.45 + 2.), sin(q.x*.035 + uT*.55 + 4.))
+      p += e * uK * (12.0 * vec3(sin(q.y*.035 + uT*.5), sin(q.z*.035 + uT*.45 + 2.), sin(q.x*.035 + uT*.55 + 4.))
               +  5.0 * vec3(sin(q.z*.09 + uT*.8 + 1.), sin(q.x*.09 + uT*.7 + 3.), sin(q.y*.09 + uT*.9 + 5.))
               +  1.5 * vec3(sin(q.x*.7 + uT*.5), sin(q.y*.7 + uT*.6 + 1.), sin(q.z*.7 + uT*.4 + 2.))
               +  0.8 * (vec3(hs(id+12.), hs(id+13.), hs(id+14.)) - .5));    // 부분부분 흐물거림, 오와 열 풀림
