@@ -26,7 +26,8 @@
 <button id="cloud" hidden>구름으로 떠나기</button>
 <button id="wall" hidden>세운 QR (화면·벽)</button>
 <script type="module">
-// QR 그림 자체가 AR 표적(media/ar_qr.mind, QR 폭 = 1). QR 위에 키르케 타워를 세움
+// AR 표적 = 카드(media/ar_card.png: 위 렌더 + 아래 QR, make_ar_card.py). 카드 폭 = 1, QR 가운데 (0, QY), QR 폭 F. QR 위에 키르케 타워를 세움
+const F = 0.4, QY = -0.5;                                              // make_ar_card.py 와 같아야 함
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
@@ -37,7 +38,7 @@ const model = (await new GLTFLoader().setDRACOLoader(draco).loadAsync('media/cir
 const size = new THREE.Box3().setFromObject(model).getSize(new THREE.Vector3());
 model.scale.setScalar(0.9 / Math.max(size.x, size.z));                 // 바닥 = QR 폭의 90 %
 const play = await makeCloud(model);                                  // '구름으로 떠나기' (아래 함수)
-const holder = new THREE.Group(); holder.rotation.x = Math.PI / 2; holder.add(model);   // 모델 Y-up → QR 면에서 위로(Z)
+const holder = new THREE.Group(); holder.rotation.x = Math.PI / 2; holder.add(model); holder.scale.setScalar(F); holder.position.y = QY;   // 모델 Y-up → QR 면에서 위로(Z)
 const lights = [new THREE.HemisphereLight(0xffffff, 0x8899aa, 2.4), new THREE.DirectionalLight(0xffffff, 1.6)];
 lights[1].position.set(-1, -1, 3);
 
@@ -47,21 +48,21 @@ if (new URLSearchParams(location.search).has('preview')) {          // 컴퓨터
   renderer.setSize(innerWidth, innerHeight); renderer.setPixelRatio(devicePixelRatio);
   document.getElementById('ar').append(renderer.domElement);
   const scene = new THREE.Scene(); scene.background = new THREE.Color(0x2a2a2a);
-  const tex = new THREE.TextureLoader().load('media/ar_qr.png'); tex.colorSpace = THREE.SRGBColorSpace;
-  scene.add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: tex })), holder, ...lights);
+  const tex = new THREE.TextureLoader().load('media/ar_card.jpg'); tex.colorSpace = THREE.SRGBColorSpace;
+  scene.add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1760 / 1200), new THREE.MeshBasicMaterial({ map: tex })), holder, ...lights);
   const cam = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.01, 100);
-  cam.position.set(4, -6, 3.5); cam.up.set(0, 0, 1);
-  const ctl = new OrbitControls(cam, renderer.domElement); ctl.target.set(0, 0, 1.5);
+  cam.position.set(1.6, -2.9, 1.6); cam.up.set(0, 0, 1);
+  const ctl = new OrbitControls(cam, renderer.domElement); ctl.target.set(0, -0.3, 0.6);
   hint.textContent = '미리보기 (드래그로 회전)';
   const cloudBtn = play.button(() => {                                // 구름까지 보이게 카메라를 뒤로
-    if (cloudBtn.dataset.on) { cam.position.set(3, -8, 4.5); ctl.target.set(0, 0, 2.4); }
-    else { cam.position.set(4, -6, 3.5); ctl.target.set(0, 0, 1.5); }
+    if (cloudBtn.dataset.on) { cam.position.set(1.2, -3.7, 1.8); ctl.target.set(0, -0.5, 0.95); }
+    else { cam.position.set(1.6, -2.9, 1.6); ctl.target.set(0, -0.3, 0.6); }
   });
   if (new URLSearchParams(location.search).has('cloud')) cloudBtn.click();
   renderer.setAnimationLoop(() => { play.tick(); ctl.update(); renderer.render(scene, cam); });
 } else {
   const { MindARThree } = await import('mindar-image-three');
-  const mindar = new MindARThree({ container: document.getElementById('ar'), imageTargetSrc: 'media/ar_qr.mind',
+  const mindar = new MindARThree({ container: document.getElementById('ar'), imageTargetSrc: 'media/ar_card.mind',
     filterMinCF: 0.0005, filterBeta: 5, missTolerance: 40, warmupTolerance: 3,   // 잠깐 놓쳐도(방향 바꿀 때) 40프레임 동안 그 자리 유지
     uiScanning: 'no', uiLoading: 'no' });
   const { renderer, scene, camera } = mindar;
@@ -71,7 +72,7 @@ if (new URLSearchParams(location.search).has('preview')) {          // 컴퓨터
   anchor.group.add(holder);
   // 탑은 늘 진짜 위쪽으로: 휴대폰 기울기(deviceorientation)로 위쪽을 알아내, 누운 QR(책상)이면 QR 위에, 세운 QR(노트북 화면·벽 판넬)이면 QR 아래 변에 세움
   const upCam = new THREE.Vector3(); let haveUp = false, wall = false, manual = false, decided = false, lostAt = 0;
-  const place = w => { wall = w; holder.rotation.x = w ? 0 : Math.PI / 2; holder.position.set(0, w ? -0.5 : 0, w ? 0.47 : 0);
+  const place = w => { wall = w; holder.rotation.x = w ? 0 : Math.PI / 2; holder.position.set(0, w ? QY - F / 2 : QY, w ? 0.47 * F : 0);
     wallBtn.textContent = w ? '누운 QR (책상)' : '세운 QR (화면·벽)'; };
   const wallBtn = document.getElementById('wall');
   addEventListener('deviceorientation', e => {
@@ -90,13 +91,13 @@ if (new URLSearchParams(location.search).has('preview')) {          // 컴퓨터
     place(u.z < 0.6); decided = true;
   };
   anchor.onTargetFound = () => { hint.textContent = ''; if (performance.now() - lostAt > 3000) decided = false; };   // 오래 놓쳤다 다시 찾으면 다시 정함
-  anchor.onTargetLost = () => { hint.textContent = 'QR을 다시 비춰 주세요'; lostAt = performance.now(); };
+  anchor.onTargetLost = () => { hint.textContent = '카드를 다시 비춰 주세요'; lostAt = performance.now(); };
   const start = async () => {                                         // QR → 이 페이지 → 바로 카메라. 막히면 버튼
     startBtn.hidden = true; hint.textContent = '카메라 켜는 중…';
     try { await mindar.start(); } catch (e) {
       hint.textContent = '카메라 권한을 허용한 뒤 다시 눌러 주세요'; startBtn.hidden = false; return;
     }
-    hint.textContent = '방금 찍은 QR(종이·화면)을 비추면 그 위에 탑이 섭니다';
+    hint.textContent = '카드(위 그림 + 아래 QR)를 비추면 QR 위에 탑이 섭니다';
     play.button(); wallBtn.hidden = false;
     renderer.setAnimationLoop(() => { orient(); play.tick(); renderer.render(scene, camera); });
   };
