@@ -12,3 +12,5 @@
 
 한 칸 = 20 × 20 m (77 cm × 26), 십자 26 × 26개. 열 = 아이올로스 바람 궤도 51 · 74 · 77 · 92.
 참고: nD_Rise design studio / RMIT Architecture 002 영상 00:13의 평면 12칸.
+
+- `media/cloud_crosses.bin`: qr.html "구름으로 떠나기" 십자 데이터 (D:\라이노\Circe_GridWind\make_cloud_ar_data.py, make_cross_blowaway.py -- cloud 와 같은 식)
