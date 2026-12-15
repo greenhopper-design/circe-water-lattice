@@ -122,7 +122,7 @@ async function makeCloud(model) {
   blender.position.set(-16.17 / 200, 0, 16.17 / 200); blender.scale.setScalar(1 / 200); blender.rotation.x = -Math.PI / 2;
   blender.add(lines); model.add(blender);
 
-  // 십자 막대(흰 철)는 선 십자로 바뀌며 사라지고, 나머지는 그 자리 십자가 떠날 즈음 사라짐
+  // 십자 막대(흰 철)는 선 십자로 바뀌며 사라지고, 발판·계단·사람은 그 자리 십자가 떠나기 직전 작은 조각으로 흩어져 사라짐
   const steel = [], rest = [];
   model.traverse(o => { if (o.isMesh) (/십자/.test(o.name) || /십자/.test(o.parent?.name ?? '') ? steel : rest).push(o); });
   const restMats = new Set(rest.flatMap(o => [].concat(o.material)));
@@ -132,8 +132,10 @@ async function makeCloud(model) {
       '#include <project_vertex>\n vB = (uInv * modelMatrix * vec4(transformed, 1.0)).xyz;');
     sh.fragmentShader = 'uniform float uT, uOn; varying vec3 vB;\n' + sh.fragmentShader.replace('#include <dithering_fragment>',
       `#include <dithering_fragment>
-       float go = (30.0 + 180.0 * (0.55 * (1.0 - vB.z / 139.755) + 0.45 * vB.x / 31.955)) / 24.0;
-       gl_FragColor.a *= 1.0 - uOn * smoothstep(go - 0.3, go + 1.6, uT);`);
+       float go = (30.0 + 180.0 * (0.55 * (1.0 - vB.z / 139.755) + 0.45 * vB.x / 31.955)) / 24.0;   // 그 자리 십자가 떠나는 때
+       float f = uOn * smoothstep(go - 1.4, go + 0.2, uT);            // 십자보다 조금 먼저 (허공에 남지 않게)
+       vec3 c = floor(vB * 7.0);                                       // 15 cm 조각으로 흩어지며 사라짐 (반투명 겹침 없음)
+       if (fract(sin(dot(c, vec3(12.9898, 78.233, 37.719))) * 43758.5453) < f) discard;`);
   };
   const steelMats = new Set(steel.flatMap(o => [].concat(o.material)));
   for (const m of [...restMats, ...steelMats]) { m.userData.t = m.transparent; m.userData.o = m.opacity; }
@@ -141,7 +143,6 @@ async function makeCloud(model) {
   let t0 = null;
   const set = on => {
     t0 = on ? performance.now() : null; lines.visible = on; U.uT.value = 0; U.uShow.value = 0;
-    for (const m of restMats) { m.transparent = on || m.userData.t; m.needsUpdate = true; }
     for (const m of steelMats) { m.transparent = on || m.userData.t; m.opacity = m.userData.o; m.needsUpdate = true; }
     for (const o of steel) o.visible = true;
   };
