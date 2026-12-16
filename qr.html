@@ -30,7 +30,7 @@
 //  0 카드(ar_card.png: 위 렌더 + 아래 QR, make_ar_card.py): QR 가운데 (0, -0.5), QR 폭 0.4 위에 탑
 //  1 판넬(최종 제출 판넬 PDF 1200px = ar_panel.jpg): 판넬 속 렌더 타워 자리(x 0.196, 해변 y -0.255)에 렌더 높이(판넬의 0.67)로 탑
 // F = 탑 바닥 폭 ÷ 0.9, (x, y) = 누운 표적일 때 탑 바닥, wallY = 세운 표적일 때 탑 바닥 높이, h = 표적 세로/가로
-const T = [{ F: 0.4, x: 0, y: -0.5, wallY: -0.7, h: 1760 / 1200, img: 'media/ar_card.jpg?v=1217c', name: '카드' },
+const T = [{ F: 0.4, x: 0, y: -0.5, wallY: -0.7, h: 1760 / 1200, img: 'media/ar_card.jpg?v=1217d', name: '카드' },
            { F: 0.172, x: 0.196, y: -0.255, wallY: -0.255, h: 1, img: 'media/ar_panel.jpg', name: '판넬', wall: true }];   // 판넬은 벽에 붙임 → 늘 세운 모드
 const PREVIEW = new URLSearchParams(location.search).get('preview');  // ?preview (카드) · ?preview=panel (판넬)
 let cur = T[PREVIEW === 'panel' ? 1 : 0];
@@ -102,7 +102,7 @@ if (PREVIEW !== null) {                                              // 컴퓨�
   renderer.setAnimationLoop(() => { const t = play.tick(); look.frame(t); fx.setCloud(t); ctl.update(); renderer.render(scene, cam); });
 } else {
   const { MindARThree } = await import('mindar-image-three');
-  const mindar = new MindARThree({ container: document.getElementById('ar'), imageTargetSrc: 'media/ar_targets.mind?v=1217c',   // 카드·판넬 바꾸면 v 올림 (휴대폰 캐시)
+  const mindar = new MindARThree({ container: document.getElementById('ar'), imageTargetSrc: 'media/ar_targets.mind?v=1217d',   // 카드·판넬 바꾸면 v 올림 (휴대폰 캐시)
     filterMinCF: 0.0005, filterBeta: 5, missTolerance: 40, warmupTolerance: 3,   // 잠깐 놓쳐도(방향 바꿀 때) 40프레임 동안 그 자리 유지
     uiScanning: 'no', uiLoading: 'no' });
   const { renderer, scene, camera } = mindar;
