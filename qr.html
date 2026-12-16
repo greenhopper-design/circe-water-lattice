@@ -11,6 +11,10 @@
   #cloud { position: absolute; right: 14px; bottom: 64px; z-index: 2; font: inherit; font-size: 15px; padding: 12px 18px; border: 0; border-radius: 24px; background: rgba(255,255,255,.92); color: #111; }
   #wall { position: absolute; left: 14px; bottom: 64px; z-index: 2; font: inherit; font-size: 13px; padding: 10px 14px; border: 0; border-radius: 20px; background: rgba(0,0,0,.55); color: #fff; }
   #back { position: absolute; top: 14px; left: 14px; color: #e3e6ec; font-size: 13px; text-shadow: 0 1px 3px #000; }
+  #big { position: fixed; inset: 0; z-index: 9; background: rgba(0,0,0,.92); display: flex; align-items: center; justify-content: center; }
+  #big[hidden] { display: none; }
+  #big video { max-width: 100%; max-height: 100%; }
+  #big button { position: absolute; top: 12px; right: 12px; font: inherit; font-size: 15px; padding: 10px 16px; border: 0; border-radius: 22px; background: #fff; color: #111; }
 </style>
 <script type="importmap">
 { "imports": {
@@ -25,6 +29,7 @@
 <button id="start" hidden>카메라 켜기</button>
 <button id="cloud" hidden>구름으로 떠나기</button>
 <button id="wall" hidden>세운 QR (화면·벽)</button>
+<div id="big" hidden><video controls playsinline></video><button>닫기</button></div>
 <script type="module">
 // AR 표적 두 개 (media/ar_targets.mind, 순서 = addAnchor 번호). 표적 폭 = 1, 가운데 원점, y 위쪽
 //  0 카드(ar_card.png: 위 렌더 + 아래 QR, make_ar_card.py): QR 가운데 (0, -0.5), QR 폭 0.4 위에 탑
@@ -97,6 +102,7 @@ if (PREVIEW !== null) {                                              // 컴퓨�
   cam.up.set(0, 0, 1);
   const ctl = new OrbitControls(cam, renderer.domElement); at(false);
   hint.textContent = `미리보기 · ${cur.name} (드래그로 회전)`;
+  tapBig(() => cam);
   const cloudBtn = play.button(() => at(!!cloudBtn.dataset.on));     // 구름까지 보이게 카메라를 뒤로
   if (new URLSearchParams(location.search).has('cloud')) cloudBtn.click();
   renderer.setAnimationLoop(() => { const t = play.tick(); look.frame(t); fx.setCloud(t); ctl.update(); renderer.render(scene, cam); });
@@ -108,6 +114,7 @@ if (PREVIEW !== null) {                                              // 컴퓨�
   const { renderer, scene, camera } = mindar;
   renderer.setPixelRatio(1);                                         // 휴대폰에서 끊기지 않게
   const anchors = T.map((_, i) => mindar.addAnchor(i));
+  tapBig(() => camera);
   let anchor = anchors[0];
   anchor.group.add(holder);
   const look = dress(renderer, scene, anchor.group);
@@ -153,7 +160,7 @@ if (PREVIEW !== null) {                                              // 컴퓨�
     try { await mindar.start(); } catch (e) {
       hint.textContent = '카메라 권한을 허용한 뒤 다시 눌러 주세요'; startBtn.hidden = false; return;
     }
-    hint.textContent = '카드나 판넬을 비추면 탑이 섭니다';
+    hint.textContent = '카드나 판넬을 비추면 탑이 섭니다 · 판넬 그림을 누르면 영상이 크게 나옵니다';
     play.button(); wallBtn.hidden = false;
     renderer.setAnimationLoop(() => { orient(); const t = play.tick(); look.frame(t); fx.setCloud(t); renderer.render(scene, camera); });
   };
@@ -164,8 +171,8 @@ if (PREVIEW !== null) {                                              // 컴퓨�
 // 판넬 위 움직이는 칸: 칸 14개(이야기 3 · 설계 다이어그램 7 · 실내 4)의 영상을 한 장에 모은 panel_atlas.mp4 를 칸마다 제 몫(UV)만 보여 줌
 // 만드는 법: D:\라이노\Circe_GridWind\make_panel_ar_atlas.py (칸 위치 = 판넬 PDF pt). 하늘 덮개 = 구름이 되면 인쇄된 렌더 타워 자리를 가림
 async function panelFx() {
-  const A = await (await fetch('media/panel_atlas.json')).json(), S = await (await fetch('media/panel_sky.json')).json();
-  const video = Object.assign(document.createElement('video'), { src: 'media/panel_atlas.mp4', muted: true, loop: true, playsInline: true, preload: 'auto' });
+  const A = await (await fetch('media/panel_atlas.json?v=1217e')).json(), S = await (await fetch('media/panel_sky.json')).json();
+  const video = Object.assign(document.createElement('video'), { src: 'media/panel_atlas.mp4?v=1217e', muted: true, loop: true, playsInline: true, preload: 'auto' });
   video.setAttribute('playsinline', ''); video.setAttribute('muted', '');   // 아이폰 인라인 자동 재생
   const tex = new THREE.VideoTexture(video); tex.colorSpace = THREE.SRGBColorSpace;
   const mat = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false });
@@ -174,7 +181,7 @@ async function panelFx() {
     const [x0, y0, x1, y1] = c.panel, [ax, ay, aw, ah] = c.atlas;
     const g = new THREE.PlaneGeometry((x1 - x0) / P, (y1 - y0) / P), uv = g.attributes.uv;
     for (let i = 0; i < uv.count; i++) uv.setXY(i, (ax + uv.getX(i) * aw) / W, 1 - (ay + (1 - uv.getY(i)) * ah) / H);
-    const m = new THREE.Mesh(g, mat); m.position.set((x0 + x1) / 2 / P - 0.5, 0.5 - (y0 + y1) / 2 / P, 0.001); group.add(m);
+    const m = new THREE.Mesh(g, mat); m.position.set((x0 + x1) / 2 / P - 0.5, 0.5 - (y0 + y1) / 2 / P, 0.001); m.userData.clip = c.clip; group.add(m);
   }
   const [sx0, sy0, sx1, sy1] = S.rect, skyTex = new THREE.TextureLoader().load('media/panel_sky.png'); skyTex.colorSpace = THREE.SRGBColorSpace;
   const cover = new THREE.Mesh(new THREE.PlaneGeometry(sx1 - sx0, sy1 - sy0),
@@ -183,6 +190,21 @@ async function panelFx() {
   return { group, video, setCloud(t) { cover.material.opacity = t == null ? 0 : Math.min(Math.max((t - 1) / 5, 0), 1); } };   // 탑이 떠나는 동안 하늘로
 }
 
+// 판넬 칸(그림)을 누르면 그 영상을 화면 가득 크게 (소리 있음). 칸마다 media/cells/<이름>.mp4 (make_panel_ar_atlas.py)
+function tapBig(getCam) {
+  const big = document.getElementById('big'), v = big.querySelector('video'), ray = new THREE.Raycaster(), p = new THREE.Vector2();
+  big.querySelector('button').onclick = () => { v.pause(); v.removeAttribute('src'); v.load(); big.hidden = true; };
+  let down = null;
+  addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; });
+  addEventListener('pointerup', e => {                                 // 끌기(미리보기 회전)는 빼고 짧게 누른 것만
+    if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 8 || !big.hidden || e.target.closest('button,a')) return;
+    p.set(e.clientX / innerWidth * 2 - 1, -e.clientY / innerHeight * 2 + 1);
+    ray.setFromCamera(p, getCam());
+    const hit = ray.intersectObjects(fx.group.children.filter(o => o.userData.clip && o.visible), false)[0];
+    if (!hit || !fx.group.parent?.visible) return;
+    v.src = hit.object.userData.clip; big.hidden = false; v.play().catch(() => {});
+  });
+}
 // 구름으로 떠나기: 마디마다 십자 하나(선 3개)가 바람 쪽·위층부터 떠나 바람 쪽 하늘에서 흐물거리는 십자 구름이 됨
 // 계산은 make_cross_blowaway.py -- cloud 와 같은 식 (데이터: make_cloud_ar_data.py). 발판·계단·사람은 같은 순서로 스르르 사라짐
 async function makeCloud(model) {
