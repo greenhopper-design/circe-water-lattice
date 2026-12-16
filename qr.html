@@ -30,8 +30,8 @@
 //  0 카드(ar_card.png: 위 렌더 + 아래 QR, make_ar_card.py): QR 가운데 (0, -0.5), QR 폭 0.4 위에 탑
 //  1 판넬(최종 제출 판넬 PDF 1200px = ar_panel.jpg): 판넬 속 렌더 타워 자리(x 0.196, 해변 y -0.255)에 렌더 높이(판넬의 0.67)로 탑
 // F = 탑 바닥 폭 ÷ 0.9, (x, y) = 누운 표적일 때 탑 바닥, wallY = 세운 표적일 때 탑 바닥 높이, h = 표적 세로/가로
-const T = [{ F: 0.4, x: 0, y: -0.5, wallY: -0.7, h: 1760 / 1200, img: 'media/ar_card.jpg', name: '카드' },
-           { F: 0.172, x: 0.196, y: -0.255, wallY: -0.255, h: 1, img: 'media/ar_panel.jpg', name: '판넬' }];
+const T = [{ F: 0.4, x: 0, y: -0.5, wallY: -0.7, h: 1760 / 1200, img: 'media/ar_card.jpg?v=1217', name: '카드' },
+           { F: 0.172, x: 0.196, y: -0.255, wallY: -0.255, h: 1, img: 'media/ar_panel.jpg', name: '판넬', wall: true }];   // 판넬은 벽에 붙임 → 늘 세운 모드
 const PREVIEW = new URLSearchParams(location.search).get('preview');  // ?preview (카드) · ?preview=panel (판넬)
 let cur = T[PREVIEW === 'panel' ? 1 : 0];
 import * as THREE from 'three';
@@ -45,6 +45,7 @@ const model = (await new GLTFLoader().setDRACOLoader(draco).loadAsync('media/cir
 const size = new THREE.Box3().setFromObject(model).getSize(new THREE.Vector3());
 model.scale.setScalar(0.9 / Math.max(size.x, size.z));                 // 바닥 = QR 폭의 90 %
 const play = await makeCloud(model);                                  // '구름으로 떠나기' (아래 함수)
+const fx = await panelFx();                                           // 판넬 칸 영상 + 구름 될 때 렌더 타워 가리는 하늘 (아래 함수)
 const holder = new THREE.Group(); holder.rotation.x = Math.PI / 2; holder.add(model);   // 모델 Y-up → 표적 면에서 위로(Z)
 holder.scale.setScalar(cur.F); holder.position.set(cur.x, cur.y, 0);
 // 햇빛: 따뜻한 해(그림자) + 하늘빛 + 반사용 주변 빛. 그림자 지도는 탑이 안 움직이니 한 번만 그림(휴대폰 부담 줄임)
@@ -84,20 +85,24 @@ if (PREVIEW !== null) {                                              // 컴퓨�
   document.getElementById('ar').append(renderer.domElement);
   const scene = new THREE.Scene(); scene.background = new THREE.Color(0x2a2a2a);
   const tex = new THREE.TextureLoader().load(cur.img); tex.colorSpace = THREE.SRGBColorSpace;
-  scene.add(new THREE.Mesh(new THREE.PlaneGeometry(1, cur.h), new THREE.MeshBasicMaterial({ map: tex })), holder);
-  const look = dress(renderer, scene, scene);
+  const tg = new THREE.Group(); scene.add(tg);                       // 표적 좌표 (판넬은 벽처럼 세움)
+  tg.add(new THREE.Mesh(new THREE.PlaneGeometry(1, cur.h), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false })), holder);   // 인쇄물처럼 색 그대로 (칸 영상·하늘 덮개와 같게)
+  if (cur.wall) { tg.rotation.x = Math.PI / 2; tg.add(fx.group); fx.video.play();
+    holder.rotation.x = 0; holder.position.set(cur.x, cur.wallY, 0.47 * cur.F); }
+  const look = dress(renderer, scene, tg); look.setWall(!!cur.wall);
   const cam = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.01, 100);
-  const k = cur.F / 0.4, at = (b, c) => { const s = b ? 1.25 : 1;   // 카드 기준 카메라를 탑 크기(F)만큼 줄여 탑 자리로
+  const k = cur.F / 0.4, at = b => { const s = b ? 1.25 : 1;       // 카드 기준 카메라를 탑 크기(F)만큼 줄여 탑 자리로
+    if (cur.wall) { cam.position.set(0.5 * s, -2.0 * s, 0.15); ctl.target.set(0.02, 0, 0.02); return; }   // 벽 판넬 앞에 선 사람 눈높이
     cam.position.set(cur.x + 1.6 * k * s, cur.y + (-2.4) * k * s, 1.6 * k * s); ctl.target.set(cur.x, cur.y + 0.2 * k, (b ? 0.95 : 0.6) * k); };
   cam.up.set(0, 0, 1);
   const ctl = new OrbitControls(cam, renderer.domElement); at(false);
   hint.textContent = `미리보기 · ${cur.name} (드래그로 회전)`;
   const cloudBtn = play.button(() => at(!!cloudBtn.dataset.on));     // 구름까지 보이게 카메라를 뒤로
   if (new URLSearchParams(location.search).has('cloud')) cloudBtn.click();
-  renderer.setAnimationLoop(() => { look.frame(play.tick()); ctl.update(); renderer.render(scene, cam); });
+  renderer.setAnimationLoop(() => { const t = play.tick(); look.frame(t); fx.setCloud(t); ctl.update(); renderer.render(scene, cam); });
 } else {
   const { MindARThree } = await import('mindar-image-three');
-  const mindar = new MindARThree({ container: document.getElementById('ar'), imageTargetSrc: 'media/ar_targets.mind',
+  const mindar = new MindARThree({ container: document.getElementById('ar'), imageTargetSrc: 'media/ar_targets.mind?v=1217',   // 카드·판넬 바꾸면 v 올림 (휴대폰 캐시)
     filterMinCF: 0.0005, filterBeta: 5, missTolerance: 40, warmupTolerance: 3,   // 잠깐 놓쳐도(방향 바꿀 때) 40프레임 동안 그 자리 유지
     uiScanning: 'no', uiLoading: 'no' });
   const { renderer, scene, camera } = mindar;
@@ -107,6 +112,7 @@ if (PREVIEW !== null) {                                              // 컴퓨�
   anchor.group.add(holder);
   const look = dress(renderer, scene, anchor.group);
   const rig = [holder, sun, sun.target, sky, catcher];               // 찾은 표적(카드·판넬) 쪽으로 옮겨 다는 것들
+  anchors[1].group.add(fx.group);                                    // 판넬 칸 영상은 판넬에만
   // 탑은 늘 진짜 위쪽으로: 휴대폰 기울기(deviceorientation)로 위쪽을 알아내, 누운 표적(책상)이면 그 위에, 세운 표적(노트북 화면·벽 판넬)이면 앞으로 튀어나오게 세움
   const upCam = new THREE.Vector3(); let haveUp = false, wall = false, manual = false, decided = false, lostAt = 0;
   const place = w => { wall = w; holder.rotation.x = w ? 0 : Math.PI / 2; holder.scale.setScalar(cur.F);
@@ -124,17 +130,23 @@ if (PREVIEW !== null) {                                              // 컴퓨�
   addEventListener('pointerdown', askSensor, { once: true });
   const q = new THREE.Quaternion(), u = new THREE.Vector3();
   const orient = () => {
-    if (manual || !haveUp || !anchor.group.visible || decided) return;         // QR을 찾은 처음 한 번만 정함 → 돌려 봐도 안 바뀜
+    if (cur.wall || manual || !haveUp || !anchor.group.visible || decided) return;   // 판넬은 늘 벽. 카드는 찾은 처음 한 번만 정함 → 돌려 봐도 안 바뀜
     anchor.group.getWorldQuaternion(q); u.copy(upCam).applyQuaternion(camera.quaternion).applyQuaternion(q.invert());   // 위쪽을 QR 좌표로
     place(u.z < 0.6); decided = true;
   };
   anchors.forEach((a, i) => {
     a.onTargetFound = () => {
       hint.textContent = '';
-      if (a !== anchor) { anchor = a; cur = T[i]; a.group.add(...rig); decided = false; place(wall); }   // 다른 표적 → 탑을 그쪽으로
+      if (a !== anchor) { anchor = a; cur = T[i]; a.group.add(...rig); decided = false; place(cur.wall || (!manual && wall)); }   // 다른 표적 → 탑을 그쪽으로
       else if (performance.now() - lostAt > 3000) decided = false;      // 오래 놓쳤다 다시 찾으면 다시 정함
+      if (cur.wall) place(true);
+      wallBtn.hidden = !!cur.wall;
+      if (i === 1) fx.video.play().catch(() => {});                    // 판넬 칸 영상 (소리 없음 → 자동 재생 허용)
     };
-    a.onTargetLost = () => { if (a === anchor) { hint.textContent = '카드나 판넬을 다시 비춰 주세요'; lostAt = performance.now(); } };
+    a.onTargetLost = () => {
+      if (i === 1) fx.video.pause();
+      if (a === anchor) { hint.textContent = '카드나 판넬을 다시 비춰 주세요'; lostAt = performance.now(); }
+    };
   });
   const start = async () => {                                         // QR → 이 페이지 → 바로 카메라. 막히면 버튼
     startBtn.hidden = true; hint.textContent = '카메라 켜는 중…';
@@ -143,10 +155,32 @@ if (PREVIEW !== null) {                                              // 컴퓨�
     }
     hint.textContent = '카드나 판넬을 비추면 탑이 섭니다';
     play.button(); wallBtn.hidden = false;
-    renderer.setAnimationLoop(() => { orient(); look.frame(play.tick()); renderer.render(scene, camera); });
+    renderer.setAnimationLoop(() => { orient(); const t = play.tick(); look.frame(t); fx.setCloud(t); renderer.render(scene, camera); });
   };
   startBtn.onclick = start;
   start();
+}
+
+// 판넬 위 움직이는 칸: 칸 14개(이야기 3 · 설계 다이어그램 7 · 실내 4)의 영상을 한 장에 모은 panel_atlas.mp4 를 칸마다 제 몫(UV)만 보여 줌
+// 만드는 법: D:\라이노\Circe_GridWind\make_panel_ar_atlas.py (칸 위치 = 판넬 PDF pt). 하늘 덮개 = 구름이 되면 인쇄된 렌더 타워 자리를 가림
+async function panelFx() {
+  const A = await (await fetch('media/panel_atlas.json')).json(), S = await (await fetch('media/panel_sky.json')).json();
+  const video = Object.assign(document.createElement('video'), { src: 'media/panel_atlas.mp4', muted: true, loop: true, playsInline: true, preload: 'auto' });
+  video.setAttribute('playsinline', ''); video.setAttribute('muted', '');   // 아이폰 인라인 자동 재생
+  const tex = new THREE.VideoTexture(video); tex.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false });
+  const group = new THREE.Group(), P = A.panel, [W, H] = A.size;
+  for (const c of A.cells) {
+    const [x0, y0, x1, y1] = c.panel, [ax, ay, aw, ah] = c.atlas;
+    const g = new THREE.PlaneGeometry((x1 - x0) / P, (y1 - y0) / P), uv = g.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, (ax + uv.getX(i) * aw) / W, 1 - (ay + (1 - uv.getY(i)) * ah) / H);
+    const m = new THREE.Mesh(g, mat); m.position.set((x0 + x1) / 2 / P - 0.5, 0.5 - (y0 + y1) / 2 / P, 0.001); group.add(m);
+  }
+  const [sx0, sy0, sx1, sy1] = S.rect, skyTex = new THREE.TextureLoader().load('media/panel_sky.png'); skyTex.colorSpace = THREE.SRGBColorSpace;
+  const cover = new THREE.Mesh(new THREE.PlaneGeometry(sx1 - sx0, sy1 - sy0),
+    new THREE.MeshBasicMaterial({ map: skyTex, transparent: true, opacity: 0, toneMapped: false, depthWrite: false }));
+  cover.position.set((sx0 + sx1) / 2 - 0.5, 0.5 - (sy0 + sy1) / 2, 0.0012); group.add(cover);
+  return { group, video, setCloud(t) { cover.material.opacity = t == null ? 0 : Math.min(Math.max((t - 1) / 5, 0), 1); } };   // 탑이 떠나는 동안 하늘로
 }
 
 // 구름으로 떠나기: 마디마다 십자 하나(선 3개)가 바람 쪽·위층부터 떠나 바람 쪽 하늘에서 흐물거리는 십자 구름이 됨
