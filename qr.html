@@ -32,10 +32,10 @@
 <div id="big" hidden><video controls playsinline></video><button>닫기</button></div>
 <script type="module">
 // AR 표적 두 개 (media/ar_targets.mind, 순서 = addAnchor 번호). 표적 폭 = 1, 가운데 원점, y 위쪽
-//  0 카드(ar_card.png: 위 렌더 + 아래 QR, make_ar_card.py): QR 가운데 (0, -0.5), QR 폭 0.4 위에 탑
+//  0 카드 위 그림만(ar_card.jpg 위 1200×1200; QR 띠는 무늬가 적어 자꾸 놓쳐서 12/17 뺌): 원점 = 그림 가운데, QR 가운데 (0, -0.733), QR 폭 0.4 위에 탑
 //  1 판넬(최종 제출 판넬 PDF 1200px = ar_panel.jpg): 판넬 속 렌더 타워 자리(x 0.196, 해변 y -0.255)에 렌더 높이(판넬의 0.67)로 탑
-// F = 탑 바닥 폭 ÷ 0.9, (x, y) = 누운 표적일 때 탑 바닥, wallY = 세운 표적일 때 탑 바닥 높이, h = 표적 세로/가로
-const T = [{ F: 0.4, x: 0, y: -0.5, wallY: -0.7, h: 1760 / 1200, img: 'media/ar_card.jpg?v=1217d', name: '카드' },
+// F = 탑 바닥 폭 ÷ 0.9, (x, y) = 누운 표적일 때 탑 바닥, wallY = 세운 표적일 때 탑 바닥 높이, h = 인쇄물 세로/가로, cy = 인쇄물 가운데 y (표적 기준)
+const T = [{ F: 0.4, x: 0, y: -0.5 - 0.28 / 1.2, wallY: -0.7 - 0.28 / 1.2, h: 1760 / 1200, cy: -0.28 / 1.2, img: 'media/ar_card.jpg?v=1217d', name: '카드' },
            { F: 0.172, x: 0.196, y: -0.255, wallY: -0.255, h: 1, img: 'media/ar_panel.jpg', name: '판넬', wall: true }];   // 판넬은 벽에 붙임 → 늘 세운 모드
 const PREVIEW = new URLSearchParams(location.search).get('preview');  // ?preview (카드) · ?preview=panel (판넬)
 let cur = T[PREVIEW === 'panel' ? 1 : 0];
@@ -58,7 +58,7 @@ const sun = new THREE.DirectionalLight(0xfff0d6, 3.2), sky = new THREE.Hemispher
 sun.castShadow = true; sun.shadow.mapSize.set(1536, 1536); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.002;
 Object.assign(sun.shadow.camera, { left: -0.9, right: 0.9, top: 0.9, bottom: -0.9, near: 0.1, far: 8 });
 const catcher = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShadowMaterial({ opacity: 0.38 }));
-catcher.position.z = 0.002; catcher.receiveShadow = true; catcher.scale.y = cur.h;
+catcher.position.set(0, cur.cy || 0, 0.002); catcher.receiveShadow = true; catcher.scale.y = cur.h;
 model.traverse(o => { if (o.isMesh) { const glass = [].concat(o.material).some(m => m.name === '유리');
   o.castShadow = !glass; o.receiveShadow = true;
   for (const m of [].concat(o.material)) m.envMapIntensity = glass ? 1.2 : 0.3; } });   // 주변 빛은 약하게 → 해 쪽·그늘 쪽이 갈림            // 유리는 빛을 통과 → 그림자 안 만듦
@@ -69,7 +69,7 @@ const dress = (renderer, scene, parent) => {
   parent.add(sun, sun.target, sky, catcher);
   const setWall = w => {                                               // 해는 늘 탑 위쪽 비스듬히
     sun.target.position.set(cur.x, w ? cur.wallY + cur.F : cur.y, w ? cur.F / 2 : 1.75 * cur.F);
-    catcher.scale.y = cur.h;
+    catcher.scale.y = cur.h; catcher.position.y = cur.cy || 0;
     sun.position.copy(sun.target.position).add(w ? new THREE.Vector3(-1.2, 2.4, 1.6) : new THREE.Vector3(-1.2, -1.6, 2.4));
     catcher.visible = !w; renderer.shadowMap.needsUpdate = true;
   };
@@ -91,7 +91,8 @@ if (PREVIEW !== null) {                                              // 컴퓨�
   const scene = new THREE.Scene(); scene.background = new THREE.Color(0x2a2a2a);
   const tex = new THREE.TextureLoader().load(cur.img); tex.colorSpace = THREE.SRGBColorSpace;
   const tg = new THREE.Group(); scene.add(tg);                       // 표적 좌표 (판넬은 벽처럼 세움)
-  tg.add(new THREE.Mesh(new THREE.PlaneGeometry(1, cur.h), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false })), holder);   // 인쇄물처럼 색 그대로 (칸 영상·하늘 덮개와 같게)
+  const sheet = new THREE.Mesh(new THREE.PlaneGeometry(1, cur.h), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false })); sheet.position.y = cur.cy || 0;
+  tg.add(sheet, holder);   // 인쇄물처럼 색 그대로 (칸 영상·하늘 덮개와 같게)
   if (cur.wall) { tg.rotation.x = Math.PI / 2; tg.add(fx.group); fx.video.play();
     holder.rotation.x = 0; holder.position.set(cur.x, cur.wallY, 0.47 * cur.F); }
   const look = dress(renderer, scene, tg); look.setWall(!!cur.wall);
@@ -108,7 +109,7 @@ if (PREVIEW !== null) {                                              // 컴퓨�
   renderer.setAnimationLoop(() => { const t = play.tick(); look.frame(t); fx.setCloud(t); ctl.update(); renderer.render(scene, cam); });
 } else {
   const { MindARThree } = await import('mindar-image-three');
-  const mindar = new MindARThree({ container: document.getElementById('ar'), imageTargetSrc: 'media/ar_targets.mind?v=1217d',   // 카드·판넬 바꾸면 v 올림 (휴대폰 캐시)
+  const mindar = new MindARThree({ container: document.getElementById('ar'), imageTargetSrc: 'media/ar_targets.mind?v=1217e',   // 카드·판넬 바꾸면 v 올림 (휴대폰 캐시)
     filterMinCF: 0.0005, filterBeta: 5, missTolerance: 40, warmupTolerance: 3,   // 잠깐 놓쳐도(방향 바꿀 때) 40프레임 동안 그 자리 유지
     uiScanning: 'no', uiLoading: 'no' });
   const { renderer, scene, camera } = mindar;
