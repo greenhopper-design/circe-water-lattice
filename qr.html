@@ -37,9 +37,9 @@
 //  2 카드 2 = 카드와 같은 틀, 위 그림만 다름
 //  1 판넬(최종 제출 판넬 PDF 1200px = ar_panel.jpg): 판넬 속 렌더 타워 자리(x 0.196, 해변 y -0.255)에 렌더 높이(판넬의 0.67)로 탑
 // F = 탑 바닥 폭 ÷ 0.9, (x, y) = 누운 표적일 때 탑 바닥, wallY = 세운 표적일 때 탑 바닥 높이, h = 인쇄물 세로/가로, cy = 인쇄물 가운데 y (표적 기준)
-const T = [{ F: 0.24, x: 0, y: 280 / 1420, wallY: -320 / 1420, h: 1980 / 1420, img: 'media/ar_card.jpg?v=1217g', name: '카드' },
+const T = [{ F: 0.34, x: 0, y: 280 / 1420, wallY: -320 / 1420, h: 1980 / 1420, img: 'media/ar_card.jpg?v=1217g', name: '카드' },
            { F: 0.172, x: 0.196, y: -0.255, wallY: -0.255, h: 1, img: 'media/ar_panel.jpg', name: '판넬', wall: true },   // 판넬은 벽에 붙임 → 늘 세운 모드
-           { F: 0.24, x: 0, y: 280 / 1420, wallY: -320 / 1420, h: 1980 / 1420, img: 'media/ar_card2.jpg?v=1217g', name: '카드 2' }];   // 2 카드 2(밤바다 빛타워, make_ar_card.py card_night_1200.jpg) — 카드 1과 같은 배치
+           { F: 0.34, x: 0, y: 280 / 1420, wallY: -320 / 1420, h: 1980 / 1420, img: 'media/ar_card2.jpg?v=1217g', name: '카드 2' }];   // 2 카드 2(밤바다 빛타워, make_ar_card.py card_night_1200.jpg) — 카드 1과 같은 배치
 const PREVIEW = new URLSearchParams(location.search).get('preview');  // ?preview (카드) · ?preview=card2 · ?preview=panel (판넬)
 let cur = T[{ panel: 1, card2: 2 }[PREVIEW] ?? 0];
 import * as THREE from 'three';
@@ -161,6 +161,20 @@ if (PREVIEW !== null) {                                              // 컴퓨�
       a.sm.compose(a.p, a.q, a.s);
     }
   };
+  // 느린 휴대폰이면 스스로 가볍게 (2초 연속 30 fps 아래 → 1단계 화면 해상도 1, 2단계 그림자 끔) + 왼쪽 위에 fps·추적 횟수 표시 (12/17 "아직 끊겨")
+  const stat = Object.assign(document.createElement('div'), { style: 'position:fixed;left:8px;top:8px;z-index:30;font:11px system-ui;color:#fff;background:#0007;padding:2px 6px;border-radius:4px;pointer-events:none' });
+  document.body.append(stat);
+  let frames = 0, ups = 0, t0 = performance.now(), slow = 0, lvl = 0;
+  anchors.forEach(a => { const f = a.onTargetUpdate; a.onTargetUpdate = () => { ups++; f(); }; });
+  const meter = () => {
+    frames++; const now = performance.now(); if (now - t0 < 1000) return;
+    const fps = frames * 1000 / (now - t0);
+    stat.textContent = `${fps | 0} fps · 추적 ${ups}/s${lvl ? ' · 가볍게 ' + lvl : ''}`; frames = ups = 0; t0 = now;
+    if (fps >= 30) { slow = 0; return; }
+    if (++slow < 2 || lvl >= 2) return;
+    slow = 0; lvl++;
+    if (lvl === 1) renderer.setPixelRatio(1); else renderer.shadowMap.enabled = false;
+  };
   anchors.forEach((a, i) => {
     a.onTargetFound = () => {
       hint.textContent = '';
@@ -182,7 +196,7 @@ if (PREVIEW !== null) {                                              // 컴퓨�
     }
     hint.textContent = '카드나 판넬을 비추면 탑이 섭니다 · 판넬 그림을 누르면 영상이 크게 나옵니다';
     play.button(); wallBtn.hidden = false;
-    renderer.setAnimationLoop(() => { smooth(); orient(); const t = play.tick(); look.frame(t); fx.setCloud(t); renderer.render(scene, camera); });
+    renderer.setAnimationLoop(() => { meter(); smooth(); orient(); const t = play.tick(); look.frame(t); fx.setCloud(t); renderer.render(scene, camera); });
   };
   startBtn.onclick = start;
   start();
