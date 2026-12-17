@@ -194,6 +194,9 @@ if (PREVIEW !== null) {                                              // 컴퓨�
     try { await mindar.start(); } catch (e) {
       hint.textContent = '카메라 권한을 허용한 뒤 다시 눌러 주세요'; startBtn.hidden = false; return;
     }
+    // MindAR 추적은 매번 GPU 결과를 기다리며(arraySync) 화면 그리기를 멈춤 → 한 화면 걸러 한 번만 추적, 사이는 smooth()가 이어 줌 (12/17 "아직 끊겨")
+    const ctl = mindar.controller, trk = ctl._trackAndUpdate.bind(ctl); let nt = 0;
+    ctl._trackAndUpdate = (inT, lastT, i) => ++nt % 2 ? trk(inT, lastT, i) : Promise.resolve(lastT);
     hint.textContent = '카드나 판넬을 비추면 탑이 섭니다 · 판넬 그림을 누르면 영상이 크게 나옵니다';
     play.button(); wallBtn.hidden = false;
     renderer.setAnimationLoop(() => { meter(); smooth(); orient(); const t = play.tick(); look.frame(t); fx.setCloud(t); renderer.render(scene, camera); });
