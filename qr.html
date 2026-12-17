@@ -49,7 +49,8 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 const hint = document.getElementById('hint'), startBtn = document.getElementById('start');
 const draco = new DRACOLoader().setDecoderPath('https://unpkg.com/three@0.160.0/examples/jsm/libs/draco/gltf/');   // 최종 모델은 Draco 압축
-const model = (await new GLTFLoader().setDRACOLoader(draco).loadAsync('media/circe_tower_qr.glb')).scene;
+const LITE = new URLSearchParams(location.search).has('lite');      // 기본 고화질(원래 모델·화면 해상도 최대), ?lite 면 가벼운 모델 (12/17 "고화질로 보고 싶어")
+const model = (await new GLTFLoader().setDRACOLoader(draco).loadAsync(LITE ? 'media/circe_tower_qr.glb' : 'media/circe_tower.glb')).scene;
 const size = new THREE.Box3().setFromObject(model).getSize(new THREE.Vector3());
 model.scale.setScalar(0.9 / Math.max(size.x, size.z));                 // 바닥 = QR 폭의 90 %
 const play = await makeCloud(model);                                  // '구름으로 떠나기' (아래 함수)
@@ -58,7 +59,7 @@ const holder = new THREE.Group(); holder.rotation.x = Math.PI / 2; holder.add(mo
 holder.scale.setScalar(cur.F); holder.position.set(cur.x, cur.y, 0);
 // 햇빛: 따뜻한 해(그림자) + 하늘빛 + 반사용 주변 빛. 그림자 지도는 탑이 안 움직이니 한 번만 그림(휴대폰 부담 줄임)
 const sun = new THREE.DirectionalLight(0xfff0d6, 3.2), sky = new THREE.HemisphereLight(0xeef4ff, 0xd8d2c8, 1.9);   // 그늘 쪽도 밝게 (회색 안 되게)
-sun.castShadow = true; sun.shadow.mapSize.set(1536, 1536); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.002;
+sun.castShadow = true; sun.shadow.mapSize.setScalar(LITE ? 1536 : 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.002;
 Object.assign(sun.shadow.camera, { left: -0.9, right: 0.9, top: 0.9, bottom: -0.9, near: 0.1, far: 8 });
 const catcher = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShadowMaterial({ opacity: 0.38 }));
 catcher.position.set(0, cur.cy || 0, 0.002); catcher.receiveShadow = true; catcher.scale.y = cur.h;
@@ -117,7 +118,7 @@ if (PREVIEW !== null) {                                              // 컴퓨�
     filterMinCF: 0.0005, filterBeta: 5, missTolerance: 40, warmupTolerance: 3,   // 잠깐 놓쳐도(방향 바꿀 때) 40프레임 동안 그 자리 유지
     uiScanning: 'no', uiLoading: 'no' });
   const { renderer, scene, camera } = mindar;
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));            // 모델을 가볍게 줄여서(50만 삼각형) 선명하게 그려도 됨
+  renderer.setPixelRatio(Math.min(devicePixelRatio, LITE ? 2 : 3));            // 모델을 가볍게 줄여서(50만 삼각형) 선명하게 그려도 됨
   const anchors = T.map((_, i) => mindar.addAnchor(i));
   tapBig(() => camera);
   let anchor = anchors[0];
@@ -175,13 +176,17 @@ if (PREVIEW !== null) {                                              // 컴퓨�
   // 느린 휴대폰이면 스스로 가볍게 (2초 연속 30 fps 아래 → 1단계 화면 해상도 1, 2단계 그림자 끔) + 왼쪽 위에 fps·추적 횟수 표시 (12/17 "아직 끊겨")
   const stat = Object.assign(document.createElement('div'), { style: 'position:fixed;left:8px;top:8px;z-index:30;font:11px system-ui;color:#fff;background:#0007;padding:2px 6px;border-radius:4px;pointer-events:none' });
   document.body.append(stat);
+  const hqBtn = Object.assign(document.createElement('button'), { textContent: LITE ? '고화질로' : '가볍게',
+    style: 'position:fixed;right:8px;top:8px;z-index:30;font:12px system-ui;color:#fff;background:#0008;border:0;padding:5px 12px;border-radius:14px' });
+  hqBtn.onclick = () => { const p = new URLSearchParams(location.search); LITE ? p.delete('lite') : p.set('lite', ''); location.search = p.toString(); };
+  document.body.append(hqBtn);
   let frames = 0, ups = 0, t0 = performance.now(), slow = 0, lvl = 0;
   anchors.forEach(a => { const f = a.onTargetUpdate; a.onTargetUpdate = () => { ups++; f(); }; });
   const meter = () => {
     frames++; const now = performance.now(); if (now - t0 < 1000) return;
     const fps = frames * 1000 / (now - t0);
     stat.textContent = `${fps | 0} fps · 추적 ${ups}/s${lvl ? ' · 가볍게 ' + lvl : ''}`; frames = ups = 0; t0 = now;
-    if (fps >= 30) { slow = 0; return; }
+    if (fps >= 30 || !LITE) { slow = 0; return; }                    // 고화질은 스스로 낮추지 않음
     if (++slow < 2 || lvl >= 2) return;
     slow = 0; lvl++;
     if (lvl === 1) renderer.setPixelRatio(1); else renderer.shadowMap.enabled = false;
