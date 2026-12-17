@@ -146,6 +146,17 @@ if (PREVIEW !== null) {                                              // 컴퓨�
     anchor.group.getWorldQuaternion(q); u.copy(upCam).applyQuaternion(camera.quaternion).applyQuaternion(q.invert());   // 위쪽을 QR 좌표로
     place(u.z < 0.6); decided = true;
   };
+  // 탑을 늘 중력 방향으로 똑바로: 카드는 작고(10 cm) 탑은 높아서(27 cm) 추적 기울기가 조금만 틀려도 탑이 크게 기울고 흔들림 → 기울기는 센서, 자리·방향만 추적 (12/17 스크린샷)
+  const Zb = new THREE.Vector3(0, 0, 1), Yb = new THREE.Vector3(0, 1, 0), qa = new THREE.Quaternion(), q0 = new THREE.Quaternion();
+  const upright = () => {
+    if (!haveUp || !anchor.group.visible) return;
+    anchor.group.getWorldQuaternion(q); u.copy(upCam).applyQuaternion(camera.quaternion).applyQuaternion(q.invert()).normalize();
+    const base = wall ? Yb : Zb;
+    if (base.dot(u) < 0.8) return;                                   // 35° 넘게 다르면 센서보다 추적을 믿음
+    q0.setFromAxisAngle(Xb, wall ? 0 : Math.PI / 2);
+    holder.quaternion.slerp(qa.setFromUnitVectors(base, u).multiply(q0), 0.25);
+  };
+  const Xb = new THREE.Vector3(1, 0, 0);
   // 추적은 1초에 십여 번만 새 자리를 줌 → 그 사이를 매 화면마다 부드럽게 이어 줌 (12/17 "아직 끊겨")
   const tp = new THREE.Vector3(), tq = new THREE.Quaternion(), ts = new THREE.Vector3(); let last = performance.now();
   anchors.forEach(a => { a.sm = new THREE.Matrix4(); a.p = new THREE.Vector3(); a.q = new THREE.Quaternion(); a.s = new THREE.Vector3(); a.snap = true;
@@ -177,7 +188,7 @@ if (PREVIEW !== null) {                                              // 컴퓨�
   };
   anchors.forEach((a, i) => {
     a.onTargetFound = () => {
-      hint.textContent = '';
+      hint.textContent = !haveUp && window.DeviceOrientationEvent?.requestPermission ? '화면을 한 번 누르면 탑이 똑바로 섭니다' : '';
       if (a !== anchor) { anchor = a; cur = T[i]; a.group.add(...rig); decided = false; place(cur.wall || (!manual && wall)); }   // 다른 표적 → 탑을 그쪽으로
       else if (performance.now() - lostAt > 3000) decided = false;      // 오래 놓쳤다 다시 찾으면 다시 정함
       if (cur.wall) place(true);
@@ -199,7 +210,7 @@ if (PREVIEW !== null) {                                              // 컴퓨�
     ctl._trackAndUpdate = (inT, lastT, i) => ++nt % 2 ? trk(inT, lastT, i) : Promise.resolve(lastT);
     hint.textContent = '카드나 판넬을 비추면 탑이 섭니다 · 판넬 그림을 누르면 영상이 크게 나옵니다';
     play.button(); wallBtn.hidden = false;
-    renderer.setAnimationLoop(() => { meter(); smooth(); orient(); const t = play.tick(); look.frame(t); fx.setCloud(t); renderer.render(scene, camera); });
+    renderer.setAnimationLoop(() => { meter(); smooth(); orient(); upright(); const t = play.tick(); look.frame(t); fx.setCloud(t); renderer.render(scene, camera); });
   };
   startBtn.onclick = start;
   start();
