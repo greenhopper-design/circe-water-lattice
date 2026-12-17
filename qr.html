@@ -40,6 +40,7 @@
 const T = [{ F: 0.34, x: 0, y: 280 / 1420, wallY: -320 / 1420, h: 1980 / 1420, img: 'media/ar_card.jpg?v=1217g', name: '카드' },
            { F: 0.172, x: 0.196, y: -0.255, wallY: -0.255, h: 1, img: 'media/ar_panel.jpg', name: '판넬', wall: true },   // 판넬은 벽에 붙임 → 늘 세운 모드
            { F: 0.34, x: 0, y: 280 / 1420, wallY: -320 / 1420, h: 1980 / 1420, img: 'media/ar_card2.jpg?v=1217g', name: '카드 2' }];   // 2 카드 2(밤바다 빛타워, make_ar_card.py card_night_1200.jpg) — 카드 1과 같은 배치
+const XR8MODE = new URLSearchParams(location.search).has('xr8');     // 8th Wall 엔진(이미지 표적 + SLAM) 시험판 (12/17 공부 후 다시)
 const PREVIEW = new URLSearchParams(location.search).get('preview');  // ?preview (카드) · ?preview=card2 · ?preview=panel (판넬)
 let cur = T[{ panel: 1, card2: 2 }[PREVIEW] ?? 0];
 import * as THREE from 'three';
@@ -112,6 +113,93 @@ if (PREVIEW !== null) {                                              // 컴퓨�
   const cloudBtn = play.button(() => at(!!cloudBtn.dataset.on));     // 구름까지 보이게 카메라를 뒤로
   if (new URLSearchParams(location.search).has('cloud')) cloudBtn.click();
   renderer.setAnimationLoop(() => { const t = play.tick(); look.frame(t); fx.setCloud(t); ctl.update(); renderer.render(scene, cam); });
+} else if (XR8MODE) {
+  // 8th Wall 엔진 (MIT 오픈소스 + SLAM 들어 있는 배포 바이너리, github.com/8thwall). 공식 예제 threejs-world-effects-example · aframe-image-targets-example 방식 그대로.
+  // MindAR와 다른 점: 카메라 화각을 스스로 앎, 추적이 엔진(WASM) 안에서 돌아 화면을 안 멈춤, SLAM(자이로+카메라)으로 카드 위 탑이 세상에 고정됨 → 카드를 잠깐 놓쳐도 그 자리에 서 있음
+  // 표적 파일: media/xr8/<이름>.json + _luminance.jpg (make_xr8_targets.py = image-target-cli 기본 자르기와 같음)
+  const load = (src, extra = {}) => new Promise((ok, no) => document.head.append(Object.assign(document.createElement('script'), { src, crossOrigin: 'anonymous', onload: ok, onerror: no }, extra)));
+  window.THREE = THREE;                                               // XR8.Threejs 는 전역 THREE 로 장면·렌더러를 만듦 (공식 예제도 같음)
+  await load('https://cdn.jsdelivr.net/npm/@8thwall/xrextras@1/dist/xrextras.js');
+  await load('https://cdn.jsdelivr.net/npm/@8thwall/landing-page@1/dist/landing-page.js');
+  const s8 = Object.assign(document.createElement('script'), { src: 'https://cdn.jsdelivr.net/npm/@8thwall/engine-binary@1/dist/xr.js', crossOrigin: 'anonymous', async: true });
+  s8.dataset.preloadChunks = 'slam'; document.head.append(s8);
+  if (!window.XR8) await new Promise(r => addEventListener('xrloaded', r, { once: true }));
+  const NAMES = ['card', 'panel', 'card2'];                           // T 순서와 같게
+  const targets = await Promise.all(NAMES.map(n => fetch(`media/xr8/${n}.json?v=1`).then(r => r.json())));
+  XR8.XrController.configure({ imageTargetData: targets });           // SLAM 켬(기본) → 중력·세상 고정
+  // 표적마다: 세상 자리(anchor) → 그 안 inner 는 MindAR 단위(인쇄물 가로 = 1, 가운데 원점)로 맞춤 → 아래 탑 배치 코드(T)는 그대로
+  const anchors = targets.map(t => { const g = new THREE.Group(), inner = new THREE.Group(); g.add(inner); g.visible = false; g.inner = inner; g.t = t; return g; });
+  const fit = (a, d) => {                                             // d.scaledWidth = 자른 영역 가로 (scale 곱하기 전)
+    const P = a.t.properties, k = d.scaledWidth / P.width;            // 원본 1픽셀 = k
+    a.inner.scale.setScalar(k * P.originalWidth);
+    a.inner.position.set((P.originalWidth / 2 - (P.left + P.width / 2)) * k, -(P.originalHeight / 2 - (P.top + P.height / 2)) * k, 0);
+  };
+  const goal = new Map();                                             // 표적 → 새 자리 (매 화면 부드럽게 따라감)
+  const seen = ({ detail: d }) => {
+    const i = NAMES.indexOf(d.name); if (i < 0) return;
+    const a = anchors[i]; fit(a, d);
+    goal.set(a, { p: new THREE.Vector3().copy(d.position), q: new THREE.Quaternion(d.rotation.x, d.rotation.y, d.rotation.z, d.rotation.w), s: d.scale });
+    if (!a.visible) { a.position.copy(d.position); a.quaternion.copy(goal.get(a).q); a.scale.setScalar(d.scale); a.visible = true; found(i); }
+  };
+  let anchor = anchors[0], three;
+  const rig = () => [holder, sun, sun.target, sky, catcher];
+  const wallBtn = document.getElementById('wall');
+  let wall = false, manual = false;
+  const place = w => { wall = w; holder.rotation.x = w ? 0 : Math.PI / 2; holder.scale.setScalar(cur.F);
+    holder.position.set(cur.x, w ? cur.wallY : cur.y, w ? 0.47 * cur.F : 0);
+    wallBtn.textContent = w ? '누운 카드 (책상)' : '세운 카드 (화면·벽)'; three.look.setWall(w); };
+  wallBtn.onclick = () => { manual = true; place(!wall); };
+  const up = new THREE.Vector3(), q = new THREE.Quaternion(), Zb = new THREE.Vector3(0, 0, 1), Yb = new THREE.Vector3(0, 1, 0), Xb = new THREE.Vector3(1, 0, 0), qa = new THREE.Quaternion(), q0 = new THREE.Quaternion();
+  const localUp = () => { anchor.getWorldQuaternion(q); return up.set(0, 1, 0).applyQuaternion(q.invert()).normalize(); };   // 세상 위쪽(SLAM 중력)을 표적 좌표로
+  const found = i => {
+    hint.textContent = '';
+    if (anchors[i] !== anchor) { anchor = anchors[i]; cur = T[i]; anchor.inner.add(...rig()); }
+    anchor.updateMatrixWorld();
+    place(cur.wall || (manual ? wall : localUp().z < 0.6));            // 표적 면이 하늘을 보면 책상, 아니면 벽
+    wallBtn.hidden = !!cur.wall;
+    if (i === 1) fx.video.play().catch(() => {});
+  };
+  const upright = () => {                                             // 탑은 늘 중력 방향으로 똑바로 (SLAM 이 아는 진짜 위쪽)
+    if (!anchor.visible) return;
+    const u = localUp(), base = wall ? Yb : Zb;
+    if (base.dot(u) < 0.8) return;
+    q0.setFromAxisAngle(Xb, wall ? 0 : Math.PI / 2);
+    holder.quaternion.slerp(qa.setFromUnitVectors(base, u).multiply(q0), 0.3);
+  };
+  let last = performance.now();
+  XR8.addCameraPipelineModules([
+    XR8.GlTextureRenderer.pipelineModule(), XR8.Threejs.pipelineModule(), XR8.XrController.pipelineModule(),
+    LandingPage.pipelineModule(), XRExtras.FullWindowCanvas.pipelineModule(), XRExtras.Loading.pipelineModule(), XRExtras.RuntimeError.pipelineModule(),
+    { name: 'circe-tower',
+      onStart: ({ canvas }) => {
+        const { scene, camera, renderer } = XR8.Threejs.xrScene();
+        scene.add(...anchors);
+        anchors[0].inner.add(...rig()); anchors[1].inner.add(fx.group);
+        three = { scene, camera, renderer, look: dress(renderer, scene, anchors[0].inner) };
+        camera.position.set(0, 2, 0);
+        XR8.XrController.updateCameraProjectionMatrix({ origin: camera.position, facing: camera.quaternion });
+        tapBig(() => camera);
+        play.button(); wallBtn.hidden = false;
+        hint.textContent = '카드나 판넬을 비추면 탑이 섭니다';
+        canvas.addEventListener('touchmove', e => e.preventDefault());
+      },
+      onUpdate: () => {
+        const now = performance.now(), k = 1 - Math.exp(-(now - last) / 1000 * 15); last = now;
+        for (const [a, g] of goal) { a.position.lerp(g.p, k); a.quaternion.slerp(g.q, k); a.scale.setScalar(a.scale.x + (g.s - a.scale.x) * k); }
+        upright();
+        const t = play.tick(); three.look.frame(t); fx.setCloud(t);
+      },
+      listeners: [
+        { event: 'reality.imagefound', process: seen },
+        { event: 'reality.imageupdated', process: seen },
+        { event: 'reality.imagelost', process: ({ detail: d }) => { if (NAMES.indexOf(d.name) === 1) fx.video.pause(); } },   // 탑은 안 지움: SLAM 으로 그 자리에 계속 서 있음
+      ] },
+  ]);
+  const credit = Object.assign(document.createElement('a'), { href: 'https://github.com/8thwall/engine/blob/main/LICENSE', textContent: 'This product includes the XR Engine software developed by Niantic Spatial, Inc.',
+    style: 'position:fixed;left:0;right:0;bottom:4px;z-index:30;text-align:center;font:9px system-ui;color:#fff8' });   // 라이선스가 권하는 표시
+  const cv = Object.assign(document.createElement('canvas'), { id: 'camerafeed' });
+  document.body.append(cv, credit);
+  XR8.run({ canvas: cv });
 } else {
   const { MindARThree } = await import('mindar-image-three');
   const mindar = new MindARThree({ container: document.getElementById('ar'), imageTargetSrc: 'media/ar_targets.mind?v=1217g',   // 카드·판넬 바꾸면 v 올림 (휴대폰 캐시)

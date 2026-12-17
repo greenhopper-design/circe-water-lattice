@@ -1,0 +1,20 @@
+{
+  "type": "PLANAR",
+  "properties": {
+    "top": 0,
+    "left": 150,
+    "width": 900,
+    "height": 1200,
+    "isRotated": false,
+    "originalWidth": 1200,
+    "originalHeight": 1200
+  },
+  "imagePath": "media/xr8/panel_luminance.jpg",
+  "metadata": null,
+  "name": "panel",
+  "resources": {
+    "luminanceImage": "panel_luminance.jpg"
+  },
+  "created": 1797478337113,
+  "updated": 1797478337113
+}
