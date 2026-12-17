@@ -33,13 +33,13 @@
 <script type="module">
 // AR 표적 세 개 (media/ar_targets.mind, 순서 = addAnchor 번호). 표적 폭 = 1, 가운데 원점, y 위쪽
 //  0 카드 전체(ar_card.jpg 1420×1980 = 무늬 테두리 110 px + 사진 1200 + QR 띠 560; 12/17 "사진·QR로는 잘 못 잡는다" → 둘레 무늬·모서리 표시 넣고 카드 전체를 표적으로): 원점 = 카드 가운데.
-//    누운 카드 = 사진 한가운데(0, 280/1420)에 탑, 세운 카드 = 사진 아래 끝(-320/1420). 탑 폭 F 0.2 ("탑 좀 더 작게", 전엔 사진 폭 기준 0.4)
+//    누운 카드 = 사진 한가운데(0, 280/1420)에 탑, 세운 카드 = 사진 아래 끝(-320/1420). 탑 폭 F 0.24 ("탑 좀 더 작게" 0.2 → 12/17 "살짝 키워줘")
 //  2 카드 2 = 카드와 같은 틀, 위 그림만 다름
 //  1 판넬(최종 제출 판넬 PDF 1200px = ar_panel.jpg): 판넬 속 렌더 타워 자리(x 0.196, 해변 y -0.255)에 렌더 높이(판넬의 0.67)로 탑
 // F = 탑 바닥 폭 ÷ 0.9, (x, y) = 누운 표적일 때 탑 바닥, wallY = 세운 표적일 때 탑 바닥 높이, h = 인쇄물 세로/가로, cy = 인쇄물 가운데 y (표적 기준)
-const T = [{ F: 0.2, x: 0, y: 280 / 1420, wallY: -320 / 1420, h: 1980 / 1420, img: 'media/ar_card.jpg?v=1217g', name: '카드' },
+const T = [{ F: 0.24, x: 0, y: 280 / 1420, wallY: -320 / 1420, h: 1980 / 1420, img: 'media/ar_card.jpg?v=1217g', name: '카드' },
            { F: 0.172, x: 0.196, y: -0.255, wallY: -0.255, h: 1, img: 'media/ar_panel.jpg', name: '판넬', wall: true },   // 판넬은 벽에 붙임 → 늘 세운 모드
-           { F: 0.2, x: 0, y: 280 / 1420, wallY: -320 / 1420, h: 1980 / 1420, img: 'media/ar_card2.jpg?v=1217g', name: '카드 2' }];   // 2 카드 2(밤바다 빛타워, make_ar_card.py card_night_1200.jpg) — 카드 1과 같은 배치
+           { F: 0.24, x: 0, y: 280 / 1420, wallY: -320 / 1420, h: 1980 / 1420, img: 'media/ar_card2.jpg?v=1217g', name: '카드 2' }];   // 2 카드 2(밤바다 빛타워, make_ar_card.py card_night_1200.jpg) — 카드 1과 같은 배치
 const PREVIEW = new URLSearchParams(location.search).get('preview');  // ?preview (카드) · ?preview=card2 · ?preview=panel (판넬)
 let cur = T[{ panel: 1, card2: 2 }[PREVIEW] ?? 0];
 import * as THREE from 'three';
@@ -146,6 +146,21 @@ if (PREVIEW !== null) {                                              // 컴퓨�
     anchor.group.getWorldQuaternion(q); u.copy(upCam).applyQuaternion(camera.quaternion).applyQuaternion(q.invert());   // 위쪽을 QR 좌표로
     place(u.z < 0.6); decided = true;
   };
+  // 추적은 1초에 십여 번만 새 자리를 줌 → 그 사이를 매 화면마다 부드럽게 이어 줌 (12/17 "아직 끊겨")
+  const tp = new THREE.Vector3(), tq = new THREE.Quaternion(), ts = new THREE.Vector3(); let last = performance.now();
+  anchors.forEach(a => { a.sm = new THREE.Matrix4(); a.p = new THREE.Vector3(); a.q = new THREE.Quaternion(); a.s = new THREE.Vector3(); a.snap = true;
+    a.onTargetUpdate = () => { if (a.group.matrix !== a.sm) { a.raw = a.group.matrix; a.group.matrix = a.sm; } };   // MindAR 새 자리 → raw, 보이는 건 sm
+  });
+  const smooth = () => {
+    const now = performance.now(), k = 1 - Math.exp(-(now - last) / 1000 * 12); last = now;
+    for (const a of anchors) {
+      if (!a.group.visible || !a.raw) { a.snap = true; continue; }
+      a.raw.decompose(tp, tq, ts);
+      if (a.snap) { a.p.copy(tp); a.q.copy(tq); a.s.copy(ts); a.snap = false; }
+      else { a.p.lerp(tp, k); a.q.slerp(tq, k); a.s.lerp(ts, k); }
+      a.sm.compose(a.p, a.q, a.s);
+    }
+  };
   anchors.forEach((a, i) => {
     a.onTargetFound = () => {
       hint.textContent = '';
@@ -167,7 +182,7 @@ if (PREVIEW !== null) {                                              // 컴퓨�
     }
     hint.textContent = '카드나 판넬을 비추면 탑이 섭니다 · 판넬 그림을 누르면 영상이 크게 나옵니다';
     play.button(); wallBtn.hidden = false;
-    renderer.setAnimationLoop(() => { orient(); const t = play.tick(); look.frame(t); fx.setCloud(t); renderer.render(scene, camera); });
+    renderer.setAnimationLoop(() => { smooth(); orient(); const t = play.tick(); look.frame(t); fx.setCloud(t); renderer.render(scene, camera); });
   };
   startBtn.onclick = start;
   start();
