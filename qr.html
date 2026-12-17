@@ -202,9 +202,20 @@ if (PREVIEW !== null) {                                              // 컴퓨�
   });
   const start = async () => {                                         // QR → 이 페이지 → 바로 카메라. 막히면 버튼
     startBtn.hidden = true; hint.textContent = '카메라 켜는 중…';
+    // MindAR는 카메라 화각을 세로 45°로 가정(controller.js) → 휴대폰 실제 긴 변 약 66°와 달라 카드 기울기를 틀리게 풀고, 높은 탑이 누워 보임.
+    // 시작할 때 그 계산(tan 22.5°) 한 번만 실제 화각으로 바꿔 줌 (12/17 "계속 기울어져")
+    const tan0 = Math.tan, T45 = 22.5 * Math.PI / 180;
+    Math.tan = x => {
+      const v = mindar.video;
+      if (Math.abs(x - T45) > 1e-12 || !v?.videoWidth) return tan0(x);
+      Math.tan = tan0;
+      return tan0(33 * Math.PI / 180) * v.videoHeight / Math.max(v.videoWidth, v.videoHeight);
+    };
     try { await mindar.start(); } catch (e) {
+      Math.tan = tan0;
       hint.textContent = '카메라 권한을 허용한 뒤 다시 눌러 주세요'; startBtn.hidden = false; return;
     }
+    Math.tan = tan0;
     // MindAR 추적은 매번 GPU 결과를 기다리며(arraySync) 화면 그리기를 멈춤 → 한 화면 걸러 한 번만 추적, 사이는 smooth()가 이어 줌 (12/17 "아직 끊겨")
     const ctl = mindar.controller, trk = ctl._trackAndUpdate.bind(ctl); let nt = 0;
     ctl._trackAndUpdate = (inT, lastT, i) => ++nt % 2 ? trk(inT, lastT, i) : Promise.resolve(lastT);
