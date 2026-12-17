@@ -57,7 +57,7 @@ const fx = await panelFx();                                           // 판넬 
 const holder = new THREE.Group(); holder.rotation.x = Math.PI / 2; holder.add(model);   // 모델 Y-up → 표적 면에서 위로(Z)
 holder.scale.setScalar(cur.F); holder.position.set(cur.x, cur.y, 0);
 // 햇빛: 따뜻한 해(그림자) + 하늘빛 + 반사용 주변 빛. 그림자 지도는 탑이 안 움직이니 한 번만 그림(휴대폰 부담 줄임)
-const sun = new THREE.DirectionalLight(0xfff0d6, 3.2), sky = new THREE.HemisphereLight(0xdfe9ff, 0x8f877a, 0.7);
+const sun = new THREE.DirectionalLight(0xfff0d6, 3.2), sky = new THREE.HemisphereLight(0xeef4ff, 0xd8d2c8, 1.9);   // 그늘 쪽도 밝게 (회색 안 되게)
 sun.castShadow = true; sun.shadow.mapSize.set(1536, 1536); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.002;
 Object.assign(sun.shadow.camera, { left: -0.9, right: 0.9, top: 0.9, bottom: -0.9, near: 0.1, far: 8 });
 const catcher = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShadowMaterial({ opacity: 0.38 }));
@@ -65,9 +65,9 @@ catcher.position.set(0, cur.cy || 0, 0.002); catcher.receiveShadow = true; catch
 model.traverse(o => { if (o.isMesh) { const glass = [].concat(o.material).some(m => m.name === '유리');
   o.castShadow = !glass; o.receiveShadow = true;
   for (const m of [].concat(o.material)) { m.envMapIntensity = glass ? 1.2 : 0.3;
-    if (m.name === '흰철_h34') { m.color.set(0xf6f4ef); m.metalness = 0.05; m.roughness = 0.5; } } } });   // 렌더처럼 흰 철   // 주변 빛은 약하게 → 해 쪽·그늘 쪽이 갈림            // 유리는 빛을 통과 → 그림자 안 만듦
+    if (m.name === '흰철_h34') { m.color.set(0xffffff); m.metalness = 0; m.roughness = 0.45; m.emissive.set(0x2c2c2a); m.envMapIntensity = 0.8; } } } });   // 렌더처럼 흰 철   // 주변 빛은 약하게 → 해 쪽·그늘 쪽이 갈림            // 유리는 빛을 통과 → 그림자 안 만듦
 const dress = (renderer, scene, parent) => {
-  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+  renderer.toneMapping = THREE.NoToneMapping;                         // ACES 는 흰색을 회색으로 눌러서 뺌
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false;
   scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
   parent.add(sun, sun.target, sky, catcher);
