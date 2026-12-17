@@ -40,7 +40,7 @@
 const T = [{ F: 0.34, x: 0, y: 280 / 1420, wallY: -320 / 1420, h: 1980 / 1420, img: 'media/ar_card.jpg?v=1217g', name: '카드' },
            { F: 0.172, x: 0.196, y: -0.255, wallY: -0.255, h: 1, img: 'media/ar_panel.jpg', name: '판넬', wall: true },   // 판넬은 벽에 붙임 → 늘 세운 모드
            { F: 0.34, x: 0, y: 280 / 1420, wallY: -320 / 1420, h: 1980 / 1420, img: 'media/ar_card2.jpg?v=1217g', name: '카드 2' }];   // 2 카드 2(밤바다 빛타워, make_ar_card.py card_night_1200.jpg) — 카드 1과 같은 배치
-const XR8MODE = new URLSearchParams(location.search).has('xr8');     // 8th Wall 엔진(이미지 표적 + SLAM) 시험판 (12/17 공부 후 다시)
+const XR8MODE = !new URLSearchParams(location.search).has('mindar'); // 기본 8th Wall 엔진(이미지 표적 + SLAM), 12/17 "안정적이야". 예전 MindAR 는 ?mindar
 const PREVIEW = new URLSearchParams(location.search).get('preview');  // ?preview (카드) · ?preview=card2 · ?preview=panel (판넬)
 let cur = T[{ panel: 1, card2: 2 }[PREVIEW] ?? 0];
 import * as THREE from 'three';
