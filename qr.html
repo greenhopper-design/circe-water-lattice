@@ -64,7 +64,8 @@ const catcher = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShadowMa
 catcher.position.set(0, cur.cy || 0, 0.002); catcher.receiveShadow = true; catcher.scale.y = cur.h;
 model.traverse(o => { if (o.isMesh) { const glass = [].concat(o.material).some(m => m.name === '유리');
   o.castShadow = !glass; o.receiveShadow = true;
-  for (const m of [].concat(o.material)) m.envMapIntensity = glass ? 1.2 : 0.3; } });   // 주변 빛은 약하게 → 해 쪽·그늘 쪽이 갈림            // 유리는 빛을 통과 → 그림자 안 만듦
+  for (const m of [].concat(o.material)) { m.envMapIntensity = glass ? 1.2 : 0.3;
+    if (m.name === '흰철_h34') { m.color.set(0xf6f4ef); m.metalness = 0.05; m.roughness = 0.5; } } } });   // 렌더처럼 흰 철   // 주변 빛은 약하게 → 해 쪽·그늘 쪽이 갈림            // 유리는 빛을 통과 → 그림자 안 만듦
 const dress = (renderer, scene, parent) => {
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false;
@@ -116,7 +117,7 @@ if (PREVIEW !== null) {                                              // 컴퓨�
     filterMinCF: 0.0005, filterBeta: 5, missTolerance: 40, warmupTolerance: 3,   // 잠깐 놓쳐도(방향 바꿀 때) 40프레임 동안 그 자리 유지
     uiScanning: 'no', uiLoading: 'no' });
   const { renderer, scene, camera } = mindar;
-  renderer.setPixelRatio(1);                                         // 휴대폰에서 끊기지 않게
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));            // 모델을 가볍게 줄여서(50만 삼각형) 선명하게 그려도 됨
   const anchors = T.map((_, i) => mindar.addAnchor(i));
   tapBig(() => camera);
   let anchor = anchors[0];
